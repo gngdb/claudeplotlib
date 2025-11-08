@@ -1,0 +1,531 @@
+---
+title: "claudeplotlib Documentation"
+subtitle: "AI-Powered Plotting Library"
+author: "claudeplotlib"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: false
+    theme: cosmo
+    highlight-style: github
+    embed-resources: true
+execute:
+  eval: true
+  warning: false
+  echo: true
+jupyter: python3
+---
+
+# Overview
+
+`claudeplotlib` is a Python plotting library that uses Claude AI to generate matplotlib plotting functions on the fly from natural language descriptions. Instead of learning complex plotting APIs, simply describe what you want and provide sample data.
+
+::: {.callout-warning}
+## Security Warning
+
+**This library executes AI-generated code using Python's `exec()` function.** This poses significant security risks:
+
+- Generated code from the Claude API is executed without verification
+- Malicious or buggy code could damage your system or data
+- User-provided prompts could potentially be exploited
+
+**Use this library only in trusted environments. Never use it with:**
+- Untrusted user prompts in production systems
+- Sensitive data or systems
+- Environments where security is critical
+
+For production use, always review generated code in verbose mode before execution, or consider sandboxing.
+:::
+
+```{python}
+#| echo: false
+import warnings
+warnings.filterwarnings('ignore')
+
+# Configure matplotlib to not auto-display
+import matplotlib.pyplot as plt
+plt.ioff()  # Turn off interactive mode to prevent auto-display
+
+# Force reload to pick up latest changes
+import sys
+if 'claudeplotlib' in sys.modules:
+    del sys.modules['claudeplotlib']
+    del sys.modules['claudeplotlib.plot']
+    del sys.modules['claudeplotlib.api']
+    del sys.modules['claudeplotlib.data_repr']
+```
+
+## Key Features
+
+- **Natural Language Interface**: Describe plots in plain English
+- **Smart Data Handling**: Automatically understands dicts, lists, numpy arrays, pandas DataFrames, and PyTorch tensors
+- **Type-Safe Function Generation**: Generated functions match your data structure
+  - Dict keys become keyword arguments
+  - DataFrames, arrays, and other types get appropriate signatures
+- **Intelligent Caching**: Reuses generated functions for identical prompts (hash-based)
+- **Matplotlib Integration**: Returns standard matplotlib figure objects for full control
+- **Notebook & Terminal Support**: Clean status updates in both environments
+
+# Installation
+
+## Basic Installation
+
+```bash
+# From source (development mode)
+pip install -e .
+
+# With optional dependencies (numpy, pandas, torch)
+pip install -e ".[all]"
+
+# Development installation
+pip install -e ".[dev]"
+```
+
+## Prerequisites
+
+You need an Anthropic API key:
+
+1. Get one at [https://console.anthropic.com/](https://console.anthropic.com/)
+2. Set it as an environment variable:
+
+```bash
+export ANTHROPIC_API_KEY='your-api-key-here'
+```
+
+## Requirements
+
+```{python}
+import sys
+print(f"Python version: {sys.version}")
+
+# Check installed packages
+import matplotlib
+import numpy as np
+import pandas as pd
+
+print(f"matplotlib: {matplotlib.__version__}")
+print(f"numpy: {np.__version__}")
+print(f"pandas: {pd.__version__}")
+```
+
+# Quick Start
+
+## Basic Example with Dictionary Data
+
+When using dict data, the keys become keyword arguments:
+
+```{python}
+import numpy as np
+from claudeplotlib import plot
+
+# Define sample data structure
+sample = {'x': np.array([1, 2, 3]), 'y': np.array([4, 5, 6])}
+```
+
+```{python}
+# Generate a plotting function
+my_plot = plot(
+    "Create a line plot of y vs x with markers, grid, and a title 'My Data'",
+    sample
+)
+
+# Use it with actual data
+x_data = np.linspace(0, 10, 50)
+y_data = 2 * x_data + np.random.normal(0, 1, 50)
+
+fig = my_plot(x=x_data, y=y_data)
+
+# Optionally save to file
+fig.savefig('my_plot.png', dpi=150, bbox_inches='tight')
+print("✓ Plot created and saved to my_plot.png")
+
+fig  # Display the figure
+```
+
+The status display shows:
+
+- 📊 Analyzing data structure...
+- 🤖 Generating plot function with Claude...
+- ⚙️ Executing generated code...
+- ✓ Plot function ready
+
+# API Reference
+
+## Main Function: `plot()`
+
+```python
+plot(
+prompt: str,
+sample_data: Any,
+api_key: Optional[str] = None,
+use_cache: bool = True,
+verbose: bool = False
+) -> Callable
+```
+
+### Parameters
+
+- **`prompt`** (str): Natural language description of the desired plot
+- **`sample_data`** (Any): Sample data matching the structure for the generated function
+- **`api_key`** (str, optional): Anthropic API key (defaults to env var)
+- **`use_cache`** (bool, optional): Whether to cache generated functions (default: True)
+- **`verbose`** (bool, optional): Print debug information (default: False)
+
+### Returns
+
+A callable function that accepts data matching `sample_data` structure and returns a matplotlib figure.
+
+## Utility Functions
+
+```{python}
+from claudeplotlib import get_cache_size, clear_cache
+
+print(f"Current cache size: {get_cache_size()}")
+```
+
+# Data Type Support
+
+## Dictionary Data
+
+Dictionary keys become keyword arguments:
+
+```{python}
+sample_dict = {
+    'x': np.array([1, 2, 3]),
+    'y': np.array([4, 5, 6]),
+    'labels': ['A', 'B', 'C']
+}
+
+print("Sample dictionary structure:")
+print(f"Keys: {list(sample_dict.keys())}")
+for key, val in sample_dict.items():
+    print(f"  {key}: {type(val).__name__}, shape/len: {getattr(val, 'shape', len(val))}")
+```
+
+## NumPy Arrays
+
+NumPy arrays are analyzed for shape, dtype, and statistics:
+
+```{python}
+from claudeplotlib.data_repr import describe_data
+
+sample_array = np.random.randn(100, 100)
+description = describe_data(sample_array)
+print(description)
+```
+
+## Pandas DataFrames
+
+DataFrames are analyzed for columns, dtypes, and summary statistics:
+
+```{python}
+sample_df = pd.DataFrame({
+    'x': np.random.randn(100),
+    'y': np.random.randn(100),
+    'category': np.random.choice(['A', 'B', 'C'], 100)
+})
+
+description = describe_data(sample_df)
+print(description[:500] + "...")  # Show first 500 chars
+```
+
+# Usage Examples
+
+## Example 1: Line Plot with NumPy
+
+```{python}
+# Create sample data
+sample = {'x': np.array([1, 2, 3]), 'y': np.array([4, 5, 6])}
+
+# Generate plotting function
+line_plot = plot(
+    "Create a line plot with markers, add a grid, "
+    "label axes as 'Time (s)' and 'Signal', and add a legend",
+    sample
+)
+
+# Generate actual data
+t = np.linspace(0, 10, 100)
+signal = np.sin(t) * np.exp(-t/10)
+
+fig = line_plot(x=t, y=signal)
+print("✓ Line plot created")
+fig  # Display the figure
+```
+
+## Example 2: Pandas DataFrame Visualization
+
+```{python}
+
+# Sample DataFrame
+sample_df = pd.DataFrame({
+        'month': pd.date_range('2024-01-01', periods=5, freq='M'),
+        'sales': [100, 150, 120, 200, 180],
+        'costs': [80, 90, 85, 110, 100]
+})
+
+# Generate plotting function
+sales_plot = plot(
+        "Create a grouped bar chart showing sales and costs by month. "
+        "Use different colors for sales (blue) and costs (red). "
+        "Add value labels on top of bars.",
+        sample_df
+)
+
+# Generate actual data
+actual_df = pd.DataFrame({
+        'month': pd.date_range('2024-01-01', periods=12, freq='M'),
+        'sales': np.random.randint(100, 250, 12),
+        'costs': np.random.randint(80, 150, 12)
+})
+
+fig = sales_plot(actual_df)
+print("✓ Sales plot created")
+fig  # Display the figure
+```
+
+## Example 3: Heatmap with 2D Array
+
+```{python}
+
+# Sample 2D array
+sample_2d = np.random.randn(10, 10)
+
+# Generate heatmap function
+heatmap_plot = plot(
+        "Create a heatmap with a colorbar using the 'coolwarm' colormap. "
+        "Add a title 'Correlation Matrix'. Make sure ticks are readable.",
+        sample_2d
+)
+
+# Create correlation matrix
+np.random.seed(42)
+data = np.random.randn(20, 20)
+correlation = np.corrcoef(data)
+
+fig = heatmap_plot(correlation)
+print("✓ Heatmap created")
+fig  # Display the figure
+```
+
+## Example 4: Multiple Subplots
+
+```{python}
+
+# Sample data for complex plot
+sample_multi = {
+        'x': np.array([1, 2, 3]),
+        'y1': np.array([1, 4, 2]),
+        'y2': np.array([2, 1, 3])
+}
+
+# Generate complex subplot function
+multi_plot = plot(
+        "Create a 1x2 subplot layout. "
+        "Left: scatter plot of y1 vs x with red markers. "
+        "Right: line plot of y2 vs x with blue line. "
+        "Both should have grids and axis labels.",
+        sample_multi
+)
+
+# Generate data
+x_vals = np.linspace(0, 10, 50)
+y1_vals = x_vals**2 + np.random.normal(0, 5, 50)
+y2_vals = np.sin(x_vals) * 10
+
+fig = multi_plot(x=x_vals, y1=y1_vals, y2=y2_vals)
+print("✓ Multi-panel plot created")
+fig  # Display the figure
+```
+
+# Caching Behavior
+
+Functions are cached based on a hash of the complete prompt:
+
+```{python}
+import time
+
+
+sample_data = {'x': np.array([1, 2, 3]), 'y': np.array([4, 5, 6])}
+prompt = "Create a simple scatter plot"
+
+# First call - generates and caches
+print("First call (generating new function):")
+start = time.time()
+plot1 = plot(prompt, sample_data)
+time1 = time.time() - start
+print(f"  Time: {time1:.2f}s")
+print(f"  Cache size: {get_cache_size()}")
+
+# Second call - uses cache
+print("\nSecond call (using cache):")
+start = time.time()
+plot2 = plot(prompt, sample_data)
+time2 = time.time() - start
+print(f"  Time: {time2:.4f}s")
+print(f"  Speedup: {time1/time2:.0f}x faster!")
+print(f"  Same object: {plot1 is plot2}")
+```
+
+Clear the cache when needed:
+
+```{python}
+print(f"Cache size before: {get_cache_size()}")
+clear_cache()
+print(f"Cache size after: {get_cache_size()}")
+```
+
+# Verbose Mode
+
+Use `verbose=True` to see the generated code:
+
+```{python}
+#| output: true
+
+
+sample = {'x': np.array([1, 2, 3]), 'y': np.array([4, 5, 6])}
+
+# Enable verbose mode to see generated code
+verbose_plot = plot(
+        "Create a bar chart",
+        sample,
+        verbose=True,
+        use_cache=False  # Force regeneration to show output
+)
+```
+
+# Tips and Best Practices
+
+## 1. Be Specific in Your Prompts
+
+```{python}
+#| eval: false
+
+# ❌ Vague
+plot("Make a plot", data)
+
+# ✅ Specific
+plot(
+"Create a scatter plot with red markers, logarithmic y-axis, "
+"grid lines, and a title 'Experiment Results'",
+data
+)
+```
+
+## 2. Check Data Structure
+
+```{python}
+from claudeplotlib.data_repr import describe_data
+
+my_data = {
+'time': np.linspace(0, 10, 100),
+'value': np.random.randn(100)
+}
+
+print("Data description that will be sent to Claude:")
+print(describe_data(my_data))
+```
+
+## 3. Iterate on Prompts
+
+Start simple and add details:
+
+```{python}
+#| eval: false
+
+# Version 1: Basic
+v1 = plot("Create a bar chart", data)
+
+# Version 2: More specific
+v2 = plot("Create a horizontal bar chart sorted by value", data)
+
+# Version 3: Detailed
+v3 = plot(
+"Create a horizontal bar chart sorted by value descending, "
+"with value labels on bars and a legend",
+data
+)
+```
+
+# System Information
+
+```{python}
+#| echo: false
+
+import sys
+import platform
+print(f"Python: {sys.version}")
+print(f"Platform: {platform.platform()}")
+print(f"Processor: {platform.processor()}")
+
+# Package versions
+import matplotlib
+import numpy as np
+import pandas as pd
+import anthropic
+
+print(f"\nPackage Versions:")
+print(f"  matplotlib: {matplotlib.__version__}")
+print(f"  numpy: {np.__version__}")
+print(f"  pandas: {pd.__version__}")
+print(f"  anthropic: {anthropic.__version__}")
+
+# Check for optional packages
+try:
+    import torch
+    print(f"  torch: {torch.__version__}")
+except ImportError:
+    print(f"  torch: not installed")
+
+print(f"\nCache Size: {get_cache_size()}")
+```
+
+# Summary Statistics
+
+```{python}
+#| echo: false
+
+
+import matplotlib.pyplot as plt
+
+# Create a summary visualization
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+# Left: Show cache performance
+cache_stats = {
+    'First Call': time1,
+    'Cached Call': time2
+}
+axes[0].bar(cache_stats.keys(), cache_stats.values(), color=['#3498db', '#2ecc71'])
+axes[0].set_ylabel('Time (seconds)')
+axes[0].set_title('Cache Performance')
+axes[0].grid(axis='y', alpha=0.3)
+
+# Right: Show number of examples
+examples_created = ['Basic', 'Line', 'Sales', 'Heatmap', 'Multi']
+axes[1].barh(examples_created, range(1, 6), color='#9b59b6')
+axes[1].set_xlabel('Example Number')
+axes[1].set_title('Examples in Documentation')
+axes[1].grid(axis='x', alpha=0.3)
+
+plt.tight_layout()
+print("Documentation includes 5 working examples with actual plots!")
+fig  # Display the figure
+```
+
+# Limitations
+
+1. **API Dependency**: Requires internet connection for API calls (except cached functions)
+2. **Code Quality**: Quality depends on Claude's code generation capabilities
+3. **Complex Visualizations**: May require manual refinement for very complex custom plots
+4. **API Costs**: API calls cost money (caching minimizes this)
+5. **Execution Safety**: Uses `exec()` to run generated code
+
+# License
+
+MIT License - See LICENSE file for details.
+
+---
+
+*Documentation generated with Quarto. All code examples are executed and tested.*
